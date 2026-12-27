@@ -1,0 +1,49 @@
+name: semgrep-test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SEMGREP_SEND_METRICS: "off"
+
+jobs:
+  test-rules:
+    name: Validate and test rules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Semgrep and PyYAML
+        run: pip install semgrep pyyaml
+
+      - name: Check whether rules exist yet
+        id: rules
+        run: |
+          if [ -n "$(find rules -type f \( -name '*.yaml' -o -name '*.yml' \) 2>/dev/null)" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No rule files under rules/ yet - skipping validate, test and index."
+          fi
+
+      - name: Validate rules
+        if: steps.rules.outputs.found == 'true'
+        run: semgrep --validate --config rules/
+
+      - name: Run rule tests
+        if: steps.rules.outputs.found == 'true'
+        run: semgrep --test rules/
+
+      - name: Generate and lint rules index
+        if: steps.rules.outputs.found == 'true'
+        run: python scripts/generate_index.py
